@@ -17,7 +17,7 @@ load_dotenv()
 
 app = FastAPI(title="Saarthi Vector Brain (Render 2)", version="10.1.0")
 
-# 🚀 NAYA: Security Key (Render 1 se aane wali request ko verify karne ke liye)
+# 🚀 Security Key (Render 1 se aane wali request ko verify karne ke liye)
 SAARTHI_SERVER_KEY = os.getenv("SAARTHI_SERVER_KEY", "AmitPatel_Jarvis_Core_2026")
 
 # ==========================================
@@ -44,7 +44,7 @@ if PINECONE_API_KEY:
     try:
         pc = Pinecone(api_key=PINECONE_API_KEY)
         
-        # 🚀 FIX 1: Updated syntax for latest Pinecone SDK to avoid crash
+        # Check index safely
         existing_indexes = [idx.name for idx in pc.list_indexes()]
         
         if PINECONE_INDEX_NAME not in existing_indexes:
@@ -103,7 +103,6 @@ def root():
 
 @app.post("/upsert")
 def upsert_vector(req: UpsertRequest, x_api_key: str = Header(None)):
-    # 🚀 FIX 2: Security Check
     if x_api_key != SAARTHI_SERVER_KEY:
         raise HTTPException(status_code=401, detail="Unauthorized Access")
 
@@ -130,7 +129,6 @@ def upsert_vector(req: UpsertRequest, x_api_key: str = Header(None)):
 
 @app.post("/search")
 def search_vector(req: SearchRequest, x_api_key: str = Header(None)):
-    # 🚀 FIX 2: Security Check
     if x_api_key != SAARTHI_SERVER_KEY:
         raise HTTPException(status_code=401, detail="Unauthorized Access")
 
@@ -157,7 +155,6 @@ def search_vector(req: SearchRequest, x_api_key: str = Header(None)):
 
 @app.post("/delete")
 def delete_vector(req: DeleteRequest, x_api_key: str = Header(None)):
-    # 🚀 FIX 2: Security Check
     if x_api_key != SAARTHI_SERVER_KEY:
         raise HTTPException(status_code=401, detail="Unauthorized Access")
 
