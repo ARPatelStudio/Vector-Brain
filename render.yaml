@@ -1,0 +1,77 @@
+# ==============================================================================
+# 🧠🌲 SAARTHI VECTOR BRAIN (RENDER 2) — PRODUCTION RENDER BLUEPRINT (Mark 53.2 • 30 Nov 2026)
+# Developed By: ARK PATEL STUDIO & AR PATEL STUDIO (Amit Patel — India)
+#
+# DEPLOYMENT NOTES:
+#   1. Render Dashboard -> New + -> Blueprint -> Select `Vector-Brain` repo.
+#   2. Set `SAARTHI_SERVER_KEY` to the EXACT same secret as Render 1's `SAARTHI_API_KEY`.
+#   3. Set `PINECONE_API_KEY` when prompted (zero secrets stored in Git).
+# ==============================================================================
+
+services:
+  - type: web
+    name: saarthi-vector-brain
+    runtime: python
+    branch: main
+    region: singapore
+    # Use `free` for testing; switch to `starter` to eliminate 10s cold-start model warmup
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /health
+
+    buildFilter:
+      ignoredPaths:
+        - README.md
+        - .gitignore
+        - .env.example
+        - docs/**
+
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+
+    # Single-worker lock is mandatory on 512MB RAM so ONNX FastEmbed loads once only.
+    startCommand: >-
+      uvicorn main:app
+      --host 0.0.0.0
+      --port $PORT
+      --workers 1
+      --proxy-headers
+      --forwarded-allow-ips="*"
+
+    envVars:
+      # --- 1. Core Python Runtime & 512MB RAM Concurrency Lock ---
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        value: "*"
+
+      # --- 2. Ultra-Low Memory FastEmbed (ONNX) & HuggingFace Hygiene ---
+      - key: EMBED_MODEL_NAME
+        value: "sentence-transformers/all-MiniLM-L6-v2"
+      - key: FASTEMBED_THREADS
+        value: "2"
+      - key: OMP_NUM_THREADS
+        value: "2"
+      - key: TOKENIZERS_PARALLELISM
+        value: "false"
+      - key: HF_HUB_DISABLE_TELEMETRY
+        value: "1"
+
+      # --- 3. Pinecone Serverless Vector Index Defaults ---
+      - key: PINECONE_INDEX_NAME
+        value: "saarthi-deep-memory"
+      - key: PINECONE_CLOUD
+        value: "aws"
+      - key: PINECONE_REGION
+        value: "us-east-1"
+      - key: PINECONE_METRIC
+        value: "cosine"
+      - key: PINECONE_DIMENSION
+        value: "384"
+
+      # --- 4. Secrets (Prompted Securely in Render Dashboard) ---
+      - key: SAARTHI_SERVER_KEY
+        sync: false
+      - key: PINECONE_API_KEY
+        sync: false
