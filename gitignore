@@ -1,13 +1,105 @@
-# Environments
+# ==============================================================================
+# 🛡️ SAARTHI VECTOR BRAIN (RENDER 2) — UNIVERSAL .gitignore (Mark 53.2 • 30 Nov 2026)
+# Developed By: ARK PATEL STUDIO & AR PATEL STUDIO (Amit Patel — India)
+# ==============================================================================
+
+# --- Environments & Virtualenvs (100% Original Rules Preserved) ---
 .env
+.env.*
+!.env.example
 .venv
+.venv/
 env/
 venv/
 ENV/
+env.bak/
+venv.bak/
 
-# Python caches
+# --- Secrets, Keys & Cloud Credentials (Never Commit!) ---
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+firebase-credentials.json
+*credentials*.json
+*service-account*.json
+*secret*.json
+secrets/
+
+# --- AI / FastEmbed / ONNX / HuggingFace Local Model Caches ---
+fastembed_cache/
+local_cache/
+.cache/
+.huggingface/
+models_cache/
+*.onnx
+*.onnx.data
+*.bin
+*.safetensors
+*.pt
+*.pth
+
+# --- Python Caches & Bytecode (100% Original Rules Preserved) ---
 __pycache__/
+*.py[cod]
 *.pyc
 *.pyo
 *.pyd
+*$py.class
 .Python
+
+# --- Packaging, Builds & Distribution ---
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# --- Testing, Type-Checking, Linters & Coverage ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+
+# --- Logs, Temp Files & Local Databases ---
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+*.swo
+*.db
+*.sqlite
+*.sqlite3
+
+# --- IDE & OS Junk (Windows / macOS / Linux) ---
+.vscode/
+.idea/
+*.iml
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
