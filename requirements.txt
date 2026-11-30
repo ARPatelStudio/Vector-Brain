@@ -1,6 +1,18 @@
-fastapi>=0.110.0
-uvicorn>=0.27.1
-pydantic>=2.6.0
-fastembed>=0.3.0
-pinecone>=5.0.0
-python-dotenv>=1.0.0
+# ==============================================================================
+# 🧠🌲 SAARTHI VECTOR BRAIN (RENDER 2) — UNIVERSAL REQUIREMENTS (Mark 53.2 • 30 Nov 2026)
+# Target Runtime: Python 3.12.8+ (Ultra-Low Memory ONNX + Pinecone Serverless)
+# Developed By: ARK PATEL STUDIO & AR PATEL STUDIO (Amit Patel — India)
+# ==============================================================================
+
+# --- Core ASGI Web Framework & Validation ---
+fastapi>=0.165.0,<1.0.0
+uvicorn[standard]>=0.55.0,<1.0.0
+pydantic>=2.14.4,<3.0.0
+
+# --- Ultra-Lightweight ONNX Embeddings & Pinecone Vector DB ---
+fastembed>=0.9.1,<1.0.0
+pinecone>=10.3.0,<11.0.0
+
+# --- Environment Config & Updated 2026 TLS Root CA Bundle ---
+python-dotenv>=1.2.4,<2.0.0
+certifi>=2026.11.20
