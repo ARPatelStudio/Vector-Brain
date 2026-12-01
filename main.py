@@ -1,4 +1,9 @@
 import os
+
+# Set ONNX/HuggingFace low-memory & zero-telemetry defaults BEFORE importing fastembed
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
 import re
 import hmac
 import json
@@ -29,20 +34,37 @@ except ImportError:
     ServerlessSpec = None
 
 # ==========================================
-# 🪵 LOGS SETUP
+# 🪵 LOGS SETUP (Zero-Leak Production Hygiene)
 # ==========================================
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
+
+# Silence verbose outbound HTTP & SDK loggers so Render logs stay clean and secret-free
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("urllib3").setLevel(logging.WARNING)
+logging.getLogger("pinecone").setLevel(logging.WARNING)
+logging.getLogger("pinecone_plugin_interface").setLevel(logging.WARNING)
 
 load_dotenv()
 
 START_TIME = time.time()
 
-# 🚀 Security Key (Accepts SAARTHI_SERVER_KEY or SAARTHI_API_KEY so Render 1 & Render 2 stay 100% synced)
+
+def _redact_secrets(text: str) -> str:
+    """Masks accidental API keys, Pinecone keys, or Bearer tokens before writing logs or responses."""
+    cleaned = re.sub(r"([?&](?:key|api_key|token)=)[^&\s'\"]+", r"\1***", str(text or ""), flags=re.IGNORECASE)
+    cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1***", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(pcsk_[A-Za-z0-9_\-]+)\b", "pcsk_***", cleaned)
+    return cleaned
+
+
+# 🚀 Security Key (Accepts SAARTHI_SERVER_KEY, SAARTHI_API_KEY, or ROUTER_API_KEY across all 4 Render nodes)
 DEFAULT_FALLBACK_KEY = "AmitPatel_Jarvis_Core_2026"
 _ENV_SERVER_KEY = (os.getenv("SAARTHI_SERVER_KEY") or "").strip()
 _ENV_API_KEY = (os.getenv("SAARTHI_API_KEY") or "").strip()
-VALID_AUTH_KEYS: List[str] = [k for k in dict.fromkeys((_ENV_SERVER_KEY, _ENV_API_KEY)) if k]
+_ENV_ROUTER_KEY = (os.getenv("ROUTER_API_KEY") or "").strip()
+VALID_AUTH_KEYS: List[str] = [k for k in dict.fromkeys((_ENV_SERVER_KEY, _ENV_API_KEY, _ENV_ROUTER_KEY)) if k]
 if not VALID_AUTH_KEYS:
     VALID_AUTH_KEYS = [DEFAULT_FALLBACK_KEY]
     logger.warning("⚠️ Neither SAARTHI_SERVER_KEY nor SAARTHI_API_KEY set — using fallback default key. Set env var in Render!")
@@ -74,7 +96,7 @@ _request_log = defaultdict(deque)
 # 🛠️ HELPER UTILITIES (Pinecone SDK Dual-Compat + Metadata Sanitizer)
 # ==============================================================================
 def _get_field(obj: Any, key: str, default: Any = None) -> Any:
-    """Safely reads fields from both dict responses and Pinecone SDK v5+/v6+ objects."""
+    """Safely reads fields from both dict responses and Pinecone SDK v5+/v10+ objects."""
     if obj is None:
         return default
     if isinstance(obj, dict):
@@ -202,9 +224,10 @@ class VectorBrainOrchestrator:
                 )
                 return True
             except Exception as err:
+                safe_err = _redact_secrets(str(err))
                 self.embed_model = None
-                self.last_embed_error = str(err)
-                logger.error(f"🔴 FastEmbed Load Error: {err}")
+                self.last_embed_error = safe_err
+                logger.error(f"🔴 FastEmbed Load Error: {safe_err}")
                 return False
 
     def init_pinecone(self, force: bool = False) -> bool:
@@ -268,10 +291,11 @@ class VectorBrainOrchestrator:
                 logger.info(f"🟢 Pinecone Index '{PINECONE_INDEX_NAME}' Connected!")
                 return True
             except Exception as pc_err:
+                safe_err = _redact_secrets(str(pc_err))
                 self.pc = None
                 self.pc_index = None
-                self.last_pc_error = str(pc_err)
-                logger.error(f"🔴 Pinecone Init Error: {pc_err}")
+                self.last_pc_error = safe_err
+                logger.error(f"🔴 Pinecone Init Error: {safe_err}")
                 return False
 
     def initialize_all(self, force: bool = False) -> Dict[str, bool]:
@@ -334,7 +358,7 @@ class VectorBrainOrchestrator:
                 return fn()
             except Exception as exc:
                 last_exc = exc
-                logger.warning(f"⚠️ Pinecone operation attempt {attempt}/{PINECONE_RETRY_ATTEMPTS} failed: {exc}")
+                logger.warning(f"⚠️ Pinecone operation attempt {attempt}/{PINECONE_RETRY_ATTEMPTS} failed: {_redact_secrets(str(exc))}")
                 if attempt < PINECONE_RETRY_ATTEMPTS:
                     time.sleep(0.8)
                     self.init_pinecone(force=True)
@@ -483,7 +507,7 @@ class VectorBrainOrchestrator:
                     "namespaces": ns_summary,
                 }
             except Exception as exc:
-                index_stats = {"error": str(exc)}
+                index_stats = {"error": _redact_secrets(str(exc))}
 
         with self._cache_lock:
             cache_len = len(self._query_cache)
@@ -526,7 +550,7 @@ async def _background_boot_vector_brain():
     try:
         await asyncio.to_thread(vector_brain.initialize_all, True)
     except Exception as exc:
-        logger.error(f"🔴 Background Vector Brain boot error: {exc}")
+        logger.error(f"🔴 Background Vector Brain boot error: {_redact_secrets(str(exc))}")
 
 
 @asynccontextmanager
@@ -630,7 +654,7 @@ class EmbedRequest(BaseModel):
 # ==========================================
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"💀 Vector Brain Error: {exc}")
+    logger.error(f"💀 Vector Brain Error: {_redact_secrets(str(exc))}")
     return JSONResponse(status_code=500, content={"error": "Vector server error boss."})
 
 
@@ -667,8 +691,9 @@ async def upsert_vector(req: UpsertRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"🔴 Upsert error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"🔴 Upsert error: {safe_err}")
+        raise HTTPException(status_code=500, detail=safe_err)
 
 
 @app.post("/upsert/batch", dependencies=[Depends(verify_vector_api_key)])
@@ -679,8 +704,9 @@ async def upsert_vectors_batch(req: BatchUpsertRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"🔴 Batch upsert error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"🔴 Batch upsert error: {safe_err}")
+        raise HTTPException(status_code=500, detail=safe_err)
 
 
 @app.post("/search", dependencies=[Depends(verify_vector_api_key)])
@@ -692,8 +718,9 @@ async def search_vector(req: SearchRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"🔴 Search error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"🔴 Search error: {safe_err}")
+        raise HTTPException(status_code=500, detail=safe_err)
 
 
 @app.post("/delete", dependencies=[Depends(verify_vector_api_key)])
@@ -703,8 +730,9 @@ async def delete_vector(req: DeleteRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"🔴 Delete error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"🔴 Delete error: {safe_err}")
+        raise HTTPException(status_code=500, detail=safe_err)
 
 
 @app.post("/delete/batch", dependencies=[Depends(verify_vector_api_key)])
@@ -714,8 +742,9 @@ async def delete_vectors_batch(req: BatchDeleteRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"🔴 Batch delete error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"🔴 Batch delete error: {safe_err}")
+        raise HTTPException(status_code=500, detail=safe_err)
 
 
 @app.post("/embed", dependencies=[Depends(verify_vector_api_key)])
@@ -727,8 +756,9 @@ async def generate_embedding(req: EmbedRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"🔴 Embed error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        safe_err = _redact_secrets(str(e))
+        logger.error(f"🔴 Embed error: {safe_err}")
+        raise HTTPException(status_code=500, detail=safe_err)
 
 
 @app.get("/stats", dependencies=[Depends(verify_vector_api_key)])
